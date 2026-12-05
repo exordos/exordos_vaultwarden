@@ -1,0 +1,16 @@
+build:
+  deps:
+  - dst: /opt/vaultwarden/exordos
+    path:
+      src: .
+  elements:
+  - manifest: manifests/vaultwarden.yaml.j2
+    images:
+    - name: vaultwarden
+      format: zst
+      profile: exordos_base
+      script: images/install.sh
+      override:
+        disk_size: 15G
+        memory: 6144
+  - manifest: manifests/vaultwarden_publication.yaml.j2

@@ -1,0 +1,194 @@
+name: vaultwarden
+tags:
+- user
+description: Self-hosted Bitwarden-compatible password server with web vault, sync, sends, organizations and an admin panel.
+schema_version: 1
+version: "{{ version }}"
+api_version: v1
+requirements:
+  core:
+    from_version: 0.0.0
+imports:
+  var_default_cores:
+    element: $core
+    kind: resource
+    link: $core.vs.variables.$default_cores
+  var_default_ram:
+    element: $core
+    kind: resource
+    link: $core.vs.variables.$default_ram
+  core_lb:
+    element: $core
+    kind: resource
+    link: $core.network.lb.$core_lb
+resources:
+  $core.compute.nodes:
+    vaultwarden_node:
+      name: vaultwarden
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      cores: $vaultwarden.imports.$var_default_cores:value
+      ram: $vaultwarden.imports.$var_default_ram:value
+      disk_spec:
+        kind: disks
+        disks:
+        - size: 15
+          image: "{{ images.vaultwarden }}"
+          label: root
+        - size: $core.vs.variables.$vaultwarden_data_disk_size:value
+          label: data
+  $core.vs.variables:
+    vaultwarden_realm_ingress_ipv4:
+      name: vaultwarden_realm_ingress_ipv4
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      setter:
+        kind: selector
+        selector_strategy: latest
+    vaultwarden_realm_public_scheme:
+      name: vaultwarden_realm_public_scheme
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      setter:
+        kind: selector
+        selector_strategy: latest
+    vaultwarden_data_disk_size:
+      name: vaultwarden_data_disk_size
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      setter:
+        kind: selector
+        selector_strategy: latest
+  $core.vs.values:
+    vaultwarden_realm_ingress_ipv4:
+      name: vaultwarden_realm_ingress_ipv4
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      variable: $core.vs.variables.$vaultwarden_realm_ingress_ipv4:uuid
+      value: 10.20.0.2
+    vaultwarden_realm_public_scheme:
+      name: vaultwarden_realm_public_scheme
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      variable: $core.vs.variables.$vaultwarden_realm_public_scheme:uuid
+      value: https
+    vaultwarden_data_disk_size:
+      name: vaultwarden data disk size
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      value: 5
+      variable: $core.vs.variables.$vaultwarden_data_disk_size:uuid
+  $core.config.configs:
+    vaultwarden_env:
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      path: /etc/vaultwarden/vaultwarden.env
+      target:
+        kind: node
+        node: $core.compute.nodes.$vaultwarden_node:uuid
+      on_change:
+        kind: shell
+        command: systemctl restart 'exordos_srv_vaultwarden-*'
+      body:
+        kind: text
+        content: |
+          f"
+          # Public URL of this server, as read by Vaultwarden: the realm's published address. Vaultwarden's own default is http://localhost, so it must be set for the web vault, links and the base path to be right (the web vault needs HTTPS for the Web Crypto API). Same address as EXORDOS_PUBLIC_URL below.
+          DOMAIN='{$core.vs.variables.$vaultwarden_realm_public_scheme:value}://{$core.dns.domains.records.$vaultwarden_dns:full_name}'
+          # Main data folder: SQLite database, generated rsa_key.pem, attachments, sends, icon cache, templates and config.json. Must exist and be writable.
+          DATA_FOLDER=/var/lib/vaultwarden
+          # TCP port the server listens on; the realm's load balancer serves the web vault UI on 443.
+          ROCKET_PORT=8000
+          # Address the HTTP server binds to; must stay 0.0.0.0 so the realm's load balancer can reach it.
+          ROCKET_ADDRESS=0.0.0.0
+          # Allow new account registration in the web vault. Set to false after registering the first (owner) account; further users come via admin invitations.
+          SIGNUPS_ALLOWED=true
+          # Allow organization owners to invite new users.
+          INVITATIONS_ALLOWED=true
+          # Switched off (the plan's dependencies): Email delivery (SMTP).
+          # SMTP_HOST: left unset - off without it.
+          # USE_SENDMAIL: left unset - off without it.
+          # Switched off (the plan's dependencies): Bitwarden push notification relay.
+          # PUSH_ENABLED: left unset - off without it.
+          # Switched off (the plan's dependencies): OIDC single sign-on provider.
+          # SSO_ENABLED: left unset - off without it.
+          # Switched off (the plan's dependencies): Duo Security 2FA.
+          # DUO_IKEY: left unset - off without it.
+          # DUO_SKEY: left unset - off without it.
+          # Switched off (the plan's dependencies): YubiKey OTP validation (Yubico).
+          # YUBICO_CLIENT_ID: left unset - off without it.
+          # YUBICO_SECRET_KEY: left unset - off without it.
+          # Switched off (the plan's dependencies): HaveIBeenPwned breach-check API.
+          # HIBP_API_KEY: left unset - it is an optional value, empty/unset means off (its default).
+          ADMIN_TOKEN='{$core.secret.passwords.$vaultwarden_secret_admin_token:value}'
+          # The address users open the application at, as the realm publishes it: its base URL, allowed hosts and origins.
+          EXORDOS_PUBLIC_URL='{$core.vs.variables.$vaultwarden_realm_public_scheme:value}://{$core.dns.domains.records.$vaultwarden_dns:full_name}'
+          "
+  $core.em.services:
+    vaultwarden_vaultwarden:
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      name: vaultwarden-vaultwarden
+      path: /opt/vaultwarden/exordos/images/run.sh . ./vaultwarden
+      user: root
+      target:
+        kind: node
+        node: $core.compute.nodes.$vaultwarden_node:uuid
+      service_type:
+        kind: simple
+        count: 1
+      target_status: enabled
+  $vaultwarden.imports.$core_lb.backend_pools:
+    vaultwarden_ui_pool:
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      parent: $vaultwarden.imports.$core_lb:uuid
+      endpoints:
+      - kind: host
+        host: $core.compute.nodes.$vaultwarden_node:default_network:ipv4
+        port: 8000
+        weight: 1
+  $core.dns.domains.records:
+    vaultwarden_dns:
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      domain: b8617d7e-7ad0-4bd3-9cf4-4ee2b7a886b8
+      type: A
+      record:
+        kind: A
+        name: vaultwarden
+        address: $core.vs.variables.$vaultwarden_realm_ingress_ipv4:value
+  $vaultwarden.imports.$core_lb.vhosts:
+    vaultwarden_http:
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      parent: $vaultwarden.imports.$core_lb:uuid
+      domains:
+      - $core.dns.domains.records.$vaultwarden_dns:full_name
+      protocol: http
+      port: 80
+  $core.network.lb.$core_lb.vhosts.$vaultwarden_http.routes:
+    vaultwarden_ui_route:
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      parent: $core.network.lb.$core_lb.vhosts.$vaultwarden_http:uuid
+      condition:
+        kind: prefix
+        value: /
+        allowed_ips:
+        - 0.0.0.0/0
+        actions:
+        - kind: backend
+          pool: $core.network.lb.$core_lb.backend_pools.$vaultwarden_ui_pool:uuid
+          protocol:
+            kind: http
+        modifiers:
+        - kind: auto_header
+          headers:
+          - Host
+          - X-Forwarded-For
+          - X-Forwarded-Port
+          - X-Forwarded-Proto
+          - X-Forwarded-Prefix
+  $core.secret.passwords:
+    vaultwarden_secret_admin_token:
+      name: vaultwarden_secret_admin_token
+      description: vaultwarden ADMIN_TOKEN
+      constructor:
+        kind: plain
+      method: AUTO_HEX
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+exports:
+  var_vaultwarden_realm_ingress_ipv4:
+    link: $core.vs.variables.$vaultwarden_realm_ingress_ipv4
+  var_vaultwarden_realm_public_scheme:
+    link: $core.vs.variables.$vaultwarden_realm_public_scheme
+  elementizer_publication_pool_vaultwarden_ui_pool:
+    link: $core.network.lb.$core_lb.backend_pools.$vaultwarden_ui_pool

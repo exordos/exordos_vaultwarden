@@ -1,0 +1,299 @@
+{
+  "format": 1,
+  "element_name": "vaultwarden",
+  "element_version": "1.37.5",
+  "plan": {
+    "element_description": "Self-hosted Bitwarden-compatible password server with web vault, sync, sends, organizations and an admin panel.",
+    "source_path": ".",
+    "variables": {
+      "DOMAIN": {
+        "secret": false,
+        "default": null,
+        "description": "Public URL of this server, as read by Vaultwarden. Set it to the realm's published HTTPS address (EXORDOS_PUBLIC_URL); null leaves it unset and the server derives it from requests."
+      },
+      "domain": {
+        "secret": false,
+        "default": null,
+        "description": "External domain of this server. The application's address as the realm publishes it reaches the element as EXORDOS_PUBLIC_URL; set DOMAIN to that public HTTPS URL (drives links, base path; the web vault requires HTTPS for the Web Crypto API)."
+      },
+      "ADMIN_TOKEN": {
+        "secret": true,
+        "default": null,
+        "description": "Token protecting the /admin panel. A plaintext string (platform-generated) or an Argon2 PHC hash from 'vaultwarden hash'. Unset disables the admin panel."
+      },
+      "DATA_FOLDER": {
+        "secret": false,
+        "default": "/var/lib/vaultwarden",
+        "description": "Main data folder: SQLite database, generated rsa_key.pem, attachments, sends, icon cache, templates and config.json. Must exist and be writable."
+      },
+      "ROCKET_PORT": {
+        "secret": false,
+        "default": "8000",
+        "description": "TCP port the server listens on; the realm's load balancer serves the web vault UI on 443."
+      },
+      "ROCKET_ADDRESS": {
+        "secret": false,
+        "default": "0.0.0.0",
+        "description": "Address the HTTP server binds to; must stay 0.0.0.0 so the realm's load balancer can reach it."
+      },
+      "SIGNUPS_ALLOWED": {
+        "secret": false,
+        "default": "true",
+        "description": "Allow new account registration in the web vault. Set to false after registering the first (owner) account; further users come via admin invitations."
+      },
+      "INVITATIONS_ALLOWED": {
+        "secret": false,
+        "default": "true",
+        "description": "Allow organization owners to invite new users."
+      }
+    },
+    "dependencies": [
+      {
+        "env": {},
+        "need": "Email delivery (SMTP)",
+        "note": "Optional: sign-up verification, invites and email 2FA. Off while SMTP_HOST is unset; the vault works fully without mail.",
+        "class": "email",
+        "disable": [
+          {
+            "name": "SMTP_HOST",
+            "when": "run",
+            "value": null
+          },
+          {
+            "name": "USE_SENDMAIL",
+            "when": "run",
+            "value": null
+          }
+        ],
+        "element": "",
+        "fallback": "",
+        "provides": "",
+        "required": false,
+        "satisfied_by": "disabled"
+      },
+      {
+        "env": {},
+        "need": "Bitwarden push notification relay",
+        "note": "Optional push relay (push.bitwarden.com); clients contact it directly, the server only relays registration. Off by default with PUSH_ENABLED unset/false.",
+        "class": "other",
+        "disable": [
+          {
+            "name": "PUSH_ENABLED",
+            "when": "run",
+            "value": null
+          }
+        ],
+        "element": "",
+        "fallback": "",
+        "provides": "",
+        "required": false,
+        "satisfied_by": "disabled"
+      },
+      {
+        "env": {},
+        "need": "OIDC single sign-on provider",
+        "note": "Optional external OIDC login (SSO_AUTHORITY/SSO_CLIENT_ID). Off by default; built-in authentication and 2FA (authenticator, FIDO2, passkeys) remain.",
+        "class": "auth",
+        "disable": [
+          {
+            "name": "SSO_ENABLED",
+            "when": "run",
+            "value": null
+          }
+        ],
+        "element": "",
+        "fallback": "",
+        "provides": "",
+        "required": false,
+        "satisfied_by": "disabled"
+      },
+      {
+        "env": {},
+        "need": "Duo Security 2FA",
+        "note": "Optional Duo 2FA; inactive while DUO_IKEY/DUO_SKEY are unset.",
+        "class": "auth",
+        "disable": [
+          {
+            "name": "DUO_IKEY",
+            "when": "run",
+            "value": null
+          },
+          {
+            "name": "DUO_SKEY",
+            "when": "run",
+            "value": null
+          }
+        ],
+        "element": "",
+        "fallback": "",
+        "provides": "",
+        "required": false,
+        "satisfied_by": "disabled"
+      },
+      {
+        "env": {},
+        "need": "YubiKey OTP validation (Yubico)",
+        "note": "Optional YubiKey OTP 2FA; inactive while YUBICO_CLIENT_ID/YUBICO_SECRET_KEY are unset.",
+        "class": "auth",
+        "disable": [
+          {
+            "name": "YUBICO_CLIENT_ID",
+            "when": "run",
+            "value": null
+          },
+          {
+            "name": "YUBICO_SECRET_KEY",
+            "when": "run",
+            "value": null
+          }
+        ],
+        "element": "",
+        "fallback": "",
+        "provides": "",
+        "required": false,
+        "satisfied_by": "disabled"
+      },
+      {
+        "env": {},
+        "need": "HaveIBeenPwned breach-check API",
+        "note": "Optional password breach warnings; off with HIBP_API_KEY empty (its default).",
+        "class": "other",
+        "disable": [
+          {
+            "name": "HIBP_API_KEY",
+            "when": "run",
+            "value": ""
+          }
+        ],
+        "element": "",
+        "fallback": "",
+        "provides": "",
+        "required": false,
+        "satisfied_by": "disabled"
+      }
+    ],
+    "services": [
+      {
+        "name": "vaultwarden",
+        "ports": [
+          8000
+        ],
+        "command": "./vaultwarden",
+        "ui_port": 8000,
+        "workdir": "."
+      }
+    ],
+    "setup": {
+      "guides": [
+        "rust"
+      ],
+      "runtime": "rust1.99.1",
+      "state_dirs": [
+        {
+          "path": "/var/lib/vaultwarden",
+          "what": "SQLite database (db.sqlite3), generated rsa_key.pem, attachments, sends, icon cache, tmp, templates and config.json",
+          "owner": ""
+        }
+      ],
+      "static_root": "",
+      "build_runtimes": [],
+      "data_disk_size": 5,
+      "system_packages": [],
+      "install_commands": [
+        "curl -fsSL -o /tmp/bw_web_v2026.10.1.tar.gz https://github.com/dani-garcia/bw_web_builds/releases/download/v2026.10.1/bw_web_v2026.10.1.tar.gz",
+        "echo \"354de9056c871e48db84975985e7d57c111ac6537bd4e4720488019e8638060f  /tmp/bw_web_v2026.10.1.tar.gz\" | sha256sum -c -",
+        "mkdir -p web-vault && tar -xzf /tmp/bw_web_v2026.10.1.tar.gz -C /tmp && cp -a /tmp/web-vault/. web-vault/ && rm -rf /tmp/web-vault /tmp/bw_web_v2026.10.1.tar.gz",
+        "VW_VERSION=1.37.5 cargo build --release --locked --features sqlite",
+        "cp target/release/vaultwarden ./vaultwarden && rm -rf target",
+        "rm -rf /opt/exordos-rust"
+      ],
+      "migrate_commands": [
+        "mkdir -p \"${DATA_FOLDER}\""
+      ]
+    }
+  },
+  "fingerprint": {
+    "files": {
+      ".env.template": "add4775b02a577923d6dee5f6adf1b2d149b4e830eeb60bcd069f3ceee16961b",
+      ".github/workflows/build.yml": "74304f49b9d53d976eec9414e386b700cecac04fb2b5286852d959fdd19e9ae5",
+      ".github/workflows/check-templates.yml": "f2613538118012c30a6ae71607b8f4e454bf2cdbbee652abb924952b0a194614",
+      ".github/workflows/hadolint.yml": "b587cfdd71e202e558b724af00b28005bcc86e32df8245605a0873f39d38378f",
+      ".github/workflows/release.yml": "51ca9b4ae8eeef54a124253a6d25f097bbbe5c96dc9e0f65c51a5252fa67b8ac",
+      ".github/workflows/releasecache-cleanup.yml": "329e5182c50e4fa7180e489d43bbb3f05b27e4b4f2903731de24e4ec93352f59",
+      ".github/workflows/trivy.yml": "33be82005d6caae57d90f6d36d0783f43ca291782bbbb0ddc8ad4ace4f30e73d",
+      ".github/workflows/typos.yml": "4dc4571bdebca29f291673c70d57c3cc7a29aefaa1a983034bb928a353506712",
+      ".github/workflows/zizmor.yml": "49f74ba8fb71b069a189bfa03c3e891a478bfabb37cfa0de3ac07357e4f69bb2",
+      "Cargo.lock": "c5a282fff5cde4ca23be157fcb5dfa3196274c6cd341280bc390269f769c112c",
+      "Cargo.toml": "bc1aefc2caafd71f136716568898657a26a9b53be9f5f84e8fa917f0d0da6242",
+      "docker/Dockerfile.alpine": "6ace2a1243c4d3ee9a2f933d9ac9775638f303cb979863482c9c06d2cc1eb055",
+      "docker/Dockerfile.debian": "086be3a6a895fc0f7d940d7e699221760750a600a004085cf70e4d7ca2964c9e",
+      "docker/Dockerfile.j2": "670b11463c9b8b0a33ee129b4975a2f89941daf58c3341ed5ea0f91c698b22d6",
+      "docker/Makefile": "0a17559298087466f1560a3427a40453b238569f5da845075efe32922a625767",
+      "macros/Cargo.toml": "f22073d99e0849b21e6075f1e673814e6a0687ac2cf19f0bf22095d497e704b5",
+      "playwright/.env.template": "1f06d45ac732ffca0b94c3eb62df3ce6bed478b100e75ed6b3d22b0bde4c6b12",
+      "playwright/compose/keycloak/Dockerfile": "bc9386917ea3901c2c0689f69ad4ce9fa09b78e96556258b79a2aaec3a6854bd",
+      "playwright/compose/playwright/Dockerfile": "b140d017399cb029977601135e8fc9db5ec20071538231d4c36a832b7fb9b3e7",
+      "playwright/compose/warden/Dockerfile": "f872f564b9b571ad1212dce2be536ac112477c69ac395ce4575f61a6300fddd2",
+      "playwright/docker-compose.yml": "de1fcd4236b418cadd52971351acd73d3b22f9506180a6cde9b1b7477cefd372",
+      "playwright/package-lock.json": "b890279796f9a53760a5fa5b64ad5fe8e218b23402613c43f18d1c08e7c3a924",
+      "playwright/package.json": "63b2b5910313c2bf4ff692683704ded15ccd6842651d73cd7bfc75eec489ca48",
+      "playwright/test.env": "a8a646fa22131369d088493960891590b9838f5818ac2158087be9bb759a1ccc"
+    },
+    "settings": [
+      "ADMIN_TOKEN",
+      "BWRS_VERSION",
+      "CI",
+      "DATA_FOLDER",
+      "DOMAIN",
+      "DUMMY_AUTHORITY",
+      "ENV_FILE",
+      "GIT_BRANCH",
+      "GIT_EXACT_TAG",
+      "GIT_LAST_TAG",
+      "GIT_REV",
+      "HTTPS_PROXY",
+      "HTTP_PROXY",
+      "I_REALLY_WANT_VOLATILE_STORAGE",
+      "MAILDEV_HOST",
+      "MAILDEV_HTTP_PORT",
+      "MAILDEV_SMTP_PORT",
+      "MARIADB_DATABASE",
+      "MARIADB_PASSWORD",
+      "MARIADB_PORT",
+      "MARIADB_USER",
+      "MYSQL_DATABASE",
+      "MYSQL_PASSWORD",
+      "MYSQL_PORT",
+      "MYSQL_USER",
+      "POSTGRES_DB",
+      "POSTGRES_PASSWORD",
+      "POSTGRES_PORT",
+      "POSTGRES_USER",
+      "PW_KEEP_SERVICE_RUNNING",
+      "PW_SMTP_FROM",
+      "RL",
+      "ROCKET_PORT",
+      "ROCKET_TLS",
+      "SOURCE_COMMIT",
+      "SSO_AUTHORITY",
+      "TEST_USER",
+      "TEST_USER2",
+      "TEST_USER2_MAIL",
+      "TEST_USER2_PASSWORD",
+      "TEST_USER3",
+      "TEST_USER3_MAIL",
+      "TEST_USER3_PASSWORD",
+      "TEST_USER_MAIL",
+      "TEST_USER_PASSWORD",
+      "TZ",
+      "VW_VERSION",
+      "http_proxy",
+      "https_proxy"
+    ],
+    "settings_classes": []
+  },
+  "source": {
+    "url": "https://github.com/dani-garcia/vaultwarden/archive/refs/tags/1.37.5.tar.gz",
+    "ref": ""
+  }
+}
